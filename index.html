@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Toothless Labyrinth</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: #222;
+      min-height: 100vh;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      gap: 20px;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      grid-template-rows: repeat(5, 1fr);
+      width: min(90vw, 480px);
+      aspect-ratio: 1 / 1;
+      background: #b85a5a;
+      border: 3px solid #8a3a3a;
+      gap: 0;
+    }
+
+    .cell {
+      position: relative;
+      background: #c66a6a;
+      border: 1px solid #8a3a3a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .cell.visited { background: #994c4cff; }
+    .cell.darken  { background: #a85555; }
+
+    /* Semi-transparent overlay sits above the tile contents AND the dragon. */
+    .cell.lose::after,
+    .cell.win::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+    }
+    .cell.lose::after { background: #ff00007f; }
+    .cell.win::after  { background: #00ff007f; }
+
+    .cell img {
+      position: absolute;
+      inset: 5%;
+      width: 90%;
+      height: 90%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+    .cell img.player { z-index: 2; }
+
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(3, auto);
+      grid-template-rows: repeat(2, auto);
+      gap: 8px;
+      justify-content: center;
+    }
+    .btn-up    { grid-column: 2; grid-row: 1; }
+    .btn-left  { grid-column: 1; grid-row: 2; }
+    .btn-down  { grid-column: 2; grid-row: 2; }
+    .btn-right { grid-column: 3; grid-row: 2; }
+
+    .btn {
+      width: clamp(56px, 14vw, 72px);
+      height: clamp(56px, 14vw, 72px);
+      background: #ffffff;
+      border: 2px solid #222;
+      border-radius: 10px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    .btn:hover { background: #f3f3f3; }
+    .btn:active { transform: scale(0.92); background: #e8e8e8; }
+    .btn img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+
+    .reset {
+      background: #222;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 22px;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .reset:hover { background: #444; }
+
+    @media (max-width: 480px) {
+      body { gap: 14px; padding: 12px; }
+      .controls { gap: 8px; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="board" class="board"></div>
+
+  <div class="controls">
+    <button class="btn btn-up"    data-dir="up"    aria-label="Move up">
+      <img src="assets/up.png"    alt="Up" />
+    </button>
+    <button class="btn btn-left"  data-dir="left"  aria-label="Move left">
+      <img src="assets/left.png"  alt="Left" />
+    </button>
+    <button class="btn btn-down"  data-dir="down"  aria-label="Move down">
+      <img src="assets/down.png"  alt="Down" />
+    </button>
+    <button class="btn btn-right" data-dir="right" aria-label="Move right">
+      <img src="assets/right.png" alt="Right" />
+    </button>
+  </div>
+
+  <button id="reset" class="reset">Reset</button>
+
+  <script>
+    // 5x5 grid layout based on the design slides.
+    // T = tree, . = empty, P = player start, F = fish
+    const LAYOUT = [
+      ["T", "T", ".", ".", "."],
+      [".", ".", ".", "T", "."],
+      ["T", ".", "P", "T", "."],
+      [".", ".", "T", "F", "."],
+      ["T", ".", ".", ".", "T"],
+    ];
+
+    const SIZE = 5;
+    const board = document.getElementById("board");
+    let player = { row: 0, col: 0 };
+    let fish   = { row: 0, col: 0 };
+    let trees  = new Set();
+    let gameOver = false;
+
+    function keyOf(r, c) { return r + "," + c; }
+
+    function buildBoard() {
+      board.innerHTML = "";
+      trees.clear();
+      gameOver = false;
+
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.dataset.row = r;
+          cell.dataset.col = c;
+
+          const tile = LAYOUT[r][c];
+          if (tile === "T") {
+            trees.add(keyOf(r, c));
+            cell.appendChild(makeImg("assets/tree.png", "Tree"));
+          } else if (tile === "P") {
+            player = { row: r, col: c };
+          } else if (tile === "F") {
+            fish = { row: r, col: c };
+            cell.appendChild(makeImg("assets/fish.png", "Fish"));
+          }
+
+          board.appendChild(cell);
+        }
+      }
+      renderPlayer();
+    }
+
+    function makeImg(src, alt) {
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = alt;
+      return img;
+    }
+
+    function cellAt(r, c) {
+      return board.querySelector(`.cell[data-row="${r}"][data-col="${c}"]`);
+    }
+
+    function clearPlayer() {
+      const old = board.querySelector(".cell .player");
+      if (old) old.remove();
+    }
+
+    function renderPlayer() {
+      clearPlayer();
+      const img = makeImg("assets/toothless.png", "Toothless");
+      img.classList.add("player");
+      cellAt(player.row, player.col).appendChild(img);
+    }
+
+    function move(dir) {
+      if (gameOver) return;
+
+      let dr = 0, dc = 0;
+      if (dir === "up")    dr = -1;
+      if (dir === "down")  dr =  1;
+      if (dir === "left")  dc = -1;
+      if (dir === "right") dc =  1;
+
+      const nr = player.row + dr;
+      const nc = player.col + dc;
+
+      // Out of bounds — the dragon walks off the map and the game ends.
+      if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) {
+        cellAt(player.row, player.col).classList.add("visited");
+        clearPlayer();
+        gameOver = true;
+        return;
+      }
+
+      // Leave a dark-red trail behind on the cell we just left.
+      cellAt(player.row, player.col).classList.add("visited");
+
+      player.row = nr;
+      player.col = nc;
+      renderPlayer();
+
+      // Hit a tree — dragon ends up on top of the tree, cell turns red.
+      if (trees.has(keyOf(nr, nc))) {
+        gameOver = true;
+        cellAt(nr, nc).classList.add("lose");
+        return;
+      }
+
+      // Reached the fish — win.
+      if (nr === fish.row && nc === fish.col) {
+        gameOver = true;
+        cellAt(nr, nc).classList.add("win");
+      }
+    }
+
+    // Button controls.
+    document.querySelectorAll(".btn").forEach(b => {
+      b.addEventListener("click", () => move(b.dataset.dir));
+    });
+
+    // Keyboard controls (desktop).
+    document.addEventListener("keydown", (e) => {
+      const map = {
+        ArrowUp: "up", ArrowDown: "down",
+        ArrowLeft: "left", ArrowRight: "right",
+        w: "up", s: "down", a: "left", d: "right",
+      };
+      const dir = map[e.key];
+      if (dir) { e.preventDefault(); move(dir); }
+    });
+
+    // Reset.
+    document.getElementById("reset").addEventListener("click", buildBoard);
+
+    buildBoard();
+  </script>
+</body>
+</html>
